@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- [P3R 월페이퍼용 유튜브 중계 플레이어] https 주소(GitHub Pages 등)에 올려서 사용 -->
+<!-- [P3R 월페이퍼용 유튜브 중계 플레이어 - 진단판 v2] https 주소(GitHub Pages)에 올려서 사용 -->
 <!-- 월페이퍼(file://)에서는 유튜브가 Referer가 없어 재생을 막으므로, 이 페이지가 대신 재생합니다 -->
 <html>
 <head>
@@ -9,30 +9,45 @@
 </head>
 <body>
 <div id="p"></div>
-<script src="https://www.youtube.com/iframe_api"></script>
 <script>
-// 부모(월페이퍼)로 상태 전달
+// 부모(월페이퍼)로 상태/진단 로그 전달
 function send(type, data) {
-    parent.postMessage({p3r: 1, type: type, data: data}, '*');
+    try { parent.postMessage({p3r: 1, type: type, data: data}, '*'); } catch (e) {}
 }
+send('log', '중계 페이지 시작');
+// 이 페이지의 JS 오류도 부모 화면에 표시 (진단용)
+window.addEventListener('error', function (e) { send('log', 'JS오류 ' + e.message); });
+
 var yt = null;
 // 처음 재생할 영상 ID (?v=ID), 11자 영문/숫자/_/- 만 허용
 var first = new URLSearchParams(location.search).get('v');
 if (!/^[\w-]{11}$/.test(first || '')) first = null;
+
 // 유튜브 API 준비 완료 시 자동 호출되는 함수
-function onYouTubeIframeAPIReady() {
-    yt = new YT.Player('p', {
-        width: 200, height: 200, videoId: first,
-        playerVars: {autoplay: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3,
-                     modestbranding: 1, playsinline: 1, origin: location.origin},
-        events: {
-            onReady: function (e) { send('ready'); e.target.playVideo(); },
-            onStateChange: function (e) { send('state', e.data); },
-            onError: function (e) { send('error', e.data); },
-            onAutoplayBlocked: function () { send('blocked'); }
-        }
-    });
-}
+window.onYouTubeIframeAPIReady = function () {
+    send('log', 'YT API 준비됨');
+    try {
+        yt = new YT.Player('p', {
+            width: 200, height: 200, videoId: first,
+            playerVars: {autoplay: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3,
+                         modestbranding: 1, playsinline: 1, origin: location.origin},
+            events: {
+                onReady: function (e) { send('ready'); e.target.playVideo(); },
+                onStateChange: function (e) { send('state', e.data); },
+                onError: function (e) { send('error', e.data); },
+                onAutoplayBlocked: function () { send('blocked'); }
+            }
+        });
+    } catch (err) { send('log', '플레이어 생성 실패 ' + err.message); }
+};
+
+// 유튜브 API 스크립트를 직접 불러오며 성공/실패를 기록
+var sc = document.createElement('script');
+sc.src = 'https://www.youtube.com/iframe_api';
+sc.onload = function () { send('log', 'API 스크립트 로드됨'); };
+sc.onerror = function () { send('log', 'API 스크립트 로드 실패'); };
+document.head.appendChild(sc);
+
 // 부모의 명령 수신: load / play / pause
 window.addEventListener('message', function (e) {
     var d = e.data;
